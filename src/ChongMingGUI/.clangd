@@ -1,0 +1,45 @@
+# ==========================================================
+# clangd 工程配置 —— ChongMingGUI
+# ----------------------------------------------------------
+# 目的：本工程是 qmake 构建，没有 compile_commands.json。
+#       此文件告诉 clangd 本工程的编译参数，让 Qt6 / OpenCV / 海康 MVS
+#       的头文件能被正确解析（跳转、补全、去掉误报的红波浪线）。
+# 生效范围：本目录及其所有子目录（clangd 会自动向上查找最近的 .clangd）。
+# 参数来源：qmake 生成的 build/debug/Makefile.Debug 中的
+#          INCPATH / DEFINES / CXXFLAGS（见 DEV_SPEC.md §3.5）。
+# ==========================================================
+
+CompileFlags:
+  Add:
+    # ---- 语言标准与 MSVC 兼容开关 ----
+    - -std=c++17
+    - -fms-extensions
+    - -fms-compatibility
+    - -fdelayed-template-parsing
+    # ---- 预处理宏（对应 Makefile.Debug 的 DEFINES）----
+    - -DUNICODE
+    - -D_UNICODE
+    - -DWIN32
+    - -DWIN64
+    - -DQT_DEPRECATED_WARNINGS
+    - -DQT_WIDGETS_LIB
+    - -DQT_GUI_LIB
+    - -DQT_CORE_LIB
+    # ---- 头文件搜索路径（对应 Makefile.Debug 的 INCPATH）----
+    # Qt 6.11.2 (msvc2022_64 Kit)
+    - -ID:/QT6/6.11.2/msvc2022_64/include
+    - -ID:/QT6/6.11.2/msvc2022_64/include/QtWidgets
+    - -ID:/QT6/6.11.2/msvc2022_64/include/QtGui
+    - -ID:/QT6/6.11.2/msvc2022_64/include/QtCore
+    - -ID:/QT6/6.11.2/msvc2022_64/mkspecs/win32-msvc
+    # OpenCV 4.6.0
+    - -ID:/QT6/opencv-4.6.0/opencv/build/include
+    # 海康 MVS SDK（路径含空格，作为单个参数传递，无需引号）
+    - -ID:/Program Files/MVS/Development/Includes
+
+Diagnostics:
+  # clang 不认识的 MSVC 参数名与警告开关，不要刷屏
+  Suppress:
+    - unknown-argument
+    - -Wunknown-warning-option
+    - -Wunknown-pragmas
