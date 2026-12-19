@@ -72,14 +72,14 @@ void CameraParamDelegate::setEditorData(QWidget* editor, const QModelIndex& inde
 }
 
 // 通过界面的传值设置model模型里的值
+// 复刻修正：这里故意留空。控件的值一变化就已经经 onValueChanged → setData 立即回写相机了，
+// 编辑器关闭时 Qt 还会再调一次本函数——原先这里也 setData，每次编辑都往相机写两遍，
+// Cmd 类参数（AcquisitionStart、TriggerSoftware 等）会被相机执行两次
 void CameraParamDelegate::setModelData(QWidget* editor, QAbstractItemModel* model, const QModelIndex& index) const
 {
-    // 只为第2列数据列做特殊处理
-    if (index.column() == CameraParamModel::ColType::VALUE) {
-        OneCustomWidget* pCustomEdit = qobject_cast<OneCustomWidget*>(editor);
-        CameraParam cameraParam = pCustomEdit->getParam();
-        model->setData(index, QVariant::fromValue(cameraParam), CameraParamModel::ParamRole);
-    }
+    Q_UNUSED(editor)
+    Q_UNUSED(model)
+    Q_UNUSED(index)
 }
 
 void CameraParamDelegate::updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option, const QModelIndex& index) const
