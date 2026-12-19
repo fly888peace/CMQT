@@ -248,6 +248,9 @@ uint32_t HikCamera::acquire()
         MV_CC_DestroyHandle(m_cameraHandle);
         m_cameraHandle = NULL;
     }
+    // 设备信息指针一并作废：上次 connect 失败时没有 release，它会一直指向上一次的枚举结果，
+    // 本次若枚举不到相机，这个旧指针会通过下面的判空，被拿去创建句柄
+    m_pDeviceInfo = NULL;
 
     // 枚举设备，找到和当前相机序列号对应的相机信息
     MV_CC_DEVICE_INFO_LIST stDeviceList;
