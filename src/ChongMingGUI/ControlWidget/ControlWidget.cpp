@@ -136,7 +136,9 @@ void ControlWidget::on_Connect_Button_toggled(bool checked)
     bool connectState;
     CameraContext::Instance()->isConnect(serial, connectState);
     if (connectState == true) {
-        CHECK_RETURN(CameraContext::Instance()->stopGrabbing(serial));
+        // 复刻修正：停流失败也继续断连（断连会强制释放句柄）。原先停流报错就直接 return，
+        // 设备一异常（如掉线后 StopGrabbing 失败）就再也断不开，只能重新枚举
+        CameraContext::Instance()->stopGrabbing(serial);
         CHECK_RETURN(CameraContext::Instance()->disconnect(serial));
         ui->Connect_Button->setStyleSheet("QPushButton{image:url(:/Connect.png);}");
         ListenerManger::Instance()->notify(MESSAGE::CAMERA_DISCONNECT);

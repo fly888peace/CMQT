@@ -94,16 +94,14 @@ void ViewWidget::on_Grabbing_Button_toggled(bool checked)
         // m_pViewBox->SetImage(QImage(":/zhouxuan.jpg"));
         ListenerManger::Instance()->notify(MESSAGE::CAMERA_STARTGRAB);
     } else {
-        disconnect(m_pImageProcess, &AcquireImageProcess::sigUpdateImage, m_pViewBox, &GraphicsView::SetImage);
-
         // 复刻修正（DEV_SPEC 附录 #1）：先置停止标志，再停流（停流会 Stop 队列唤醒
         // 阻塞在 Take 的取图线程），最后 wait 等线程真正退出——
         // 源工程的 quit() 对没有事件循环的 run() 完全无效，wait() 也被注释掉了
-        m_pImageProcess->requestStop();
-        CHECK_RETURN(CameraContext::Instance()->stopGrabbing(serial));
-        m_pImageProcess->wait();
+        // 停流失败也要先把线程停掉、界面状态复位，再报错：否则线程变「僵尸」，下次拉流起不来
+        auto ret = stopAcquireThread();
 
         ListenerManger::Instance()->notify(MESSAGE::CAMERA_STOPTGRAB);
+        CHECK_RETURN(ret);
     }
 }
 

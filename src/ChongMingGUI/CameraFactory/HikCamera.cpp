@@ -389,12 +389,15 @@ uint32_t HikCamera::stopGrabbing()
 
     // 停止拉流
     auto nRet = MV_CC_StopGrabbing(m_cameraHandle);
+    isStartGrabbing = false;
+    // 唤醒可能阻塞在 Take 的消费者（复刻新增，配合 CameraImageQueue::Stop）。
+    // 复刻修正：SDK 停流失败也要唤醒——拔网线等异常下 StopGrabbing 会报错，
+    // 但取图线程不能因此一直卡到 5 秒超时才退
+    m_imageQueue.Stop();
+
     if (MV_OK != nRet) {
         return STOPGRAB_ERROR;
     }
-    isStartGrabbing = false;
-    // 唤醒可能阻塞在 Take 的消费者（复刻新增，配合 CameraImageQueue::Stop）
-    m_imageQueue.Stop();
 
     return CHONGMING_OK;
 }
