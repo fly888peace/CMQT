@@ -623,7 +623,9 @@ uint32_t HikCamera::getFeatureAccessMode(CameraParam& param)
 
     QString name = param.name();
 
-    MV_XML_AccessMode mode;
+    // 复刻修正：mode 必须有初值。节点在相机上不存在时（如黑白机的白平衡），
+    // SDK 查询失败、不会写入 mode，原先未初始化的栈值会让可读/可写标志变成随机结果
+    MV_XML_AccessMode mode = AM_Undefined;
     MV_XML_GetNodeAccessMode(m_cameraHandle, name.toLocal8Bit().data(), &mode);
     if (mode == AM_NI || mode == AM_NA || mode == AM_Undefined) {
         param.setValid(false);
