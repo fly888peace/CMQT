@@ -209,10 +209,10 @@ uint32_t HikCamera::getParamList(QVector<CameraParam>& paramList)
         { "AnalogControl", "SharpnessEnable", BOOL, "", QStringLiteral("锐度设置使能") },
         { "AnalogControl", "ContrastRatio", DOUBLE, "", QStringLiteral("对比度设置") },
         { "AnalogControl", "ContrastRatioEnable", BOOL, "", QStringLiteral("对比度设置使能") },
-        { "UserSetControl ", "UserSetSelector", ENUM, "", QStringLiteral("用户参数组选择") },
-        { "UserSetControl ", "UserSetLoad", CMD, "", QStringLiteral("参数组加载") },
-        { "UserSetControl ", "UserSetSave", CMD, "", QStringLiteral("参数组保存") },
-        { "UserSetControl ", "UserSetDefault", ENUM, "", QStringLiteral("默认用户参数组设置") }
+        { "UserSetControl", "UserSetSelector", ENUM, "", QStringLiteral("用户参数组选择") },
+        { "UserSetControl", "UserSetLoad", CMD, "", QStringLiteral("参数组加载") },
+        { "UserSetControl", "UserSetSave", CMD, "", QStringLiteral("参数组保存") },
+        { "UserSetControl", "UserSetDefault", ENUM, "", QStringLiteral("默认用户参数组设置") }
     };
 
     for (auto var : paramMetaInfoList) {
