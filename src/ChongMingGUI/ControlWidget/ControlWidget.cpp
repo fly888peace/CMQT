@@ -105,7 +105,9 @@ void ControlWidget::on_Camera_listWidget_currentRowChanged(int currentRow)
 
     // 处理当前的相机对象，正常情况下相机应该处于断连状态
     CameraMetaInfo currentCameraInfo = GetCurrentCameraInfo();
-    bool connectState;
+    // 复刻修正：序列号不在 CameraContext 里时（如厂商不支持、创建失败）isConnect 直接返回错误、
+    // 不会写 connectState，原先这里是个未初始化的 bool，读到的是栈上的残留值
+    bool connectState = false;
     CameraContext::Instance()->isConnect(currentCameraInfo.Serial, connectState);
     if (connectState == true) {
         ui->Connect_Button->setStyleSheet("QPushButton{image:url(:/DisConnect.png);}");
@@ -133,7 +135,7 @@ void ControlWidget::on_Connect_Button_toggled(bool checked)
         return;
     }
 
-    bool connectState;
+    bool connectState = false; // 同上，必须给初值
     CameraContext::Instance()->isConnect(serial, connectState);
     if (connectState == true) {
         // 复刻修正：停流失败也继续断连（断连会强制释放句柄）。原先停流报错就直接 return，
