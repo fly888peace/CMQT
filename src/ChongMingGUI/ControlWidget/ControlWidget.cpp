@@ -37,6 +37,9 @@ ControlWidget::~ControlWidget()
 void ControlWidget::on_Enumeration_Button_clicked()
 {
     LoadingDialog::Loading();
+    // 复刻修正：枚举会销毁所有旧相机对象。先广播一次断连，ViewWidget 收到后会停掉取图线程；
+    // 原先直接枚举，取图线程可能还阻塞在已释放的相机的图像队列里
+    ListenerManger::Instance()->notify(MESSAGE::CAMERA_DISCONNECT);
     // 枚举相机
     QVector<CameraMetaInfo> cameras;
     CameraContext::Instance()->EnumerationCamera(cameras);

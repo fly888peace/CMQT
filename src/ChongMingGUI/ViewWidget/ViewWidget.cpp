@@ -35,15 +35,29 @@ ViewWidget::ViewWidget(ControlWidget* controlWidget, QWidget* parent)
 
 ViewWidget::~ViewWidget()
 {
-    // 复刻修正：先停取图线程再拆界面（AcquireImageProcess 析构也有兜底，双保险）
-    m_pImageProcess->requestStop();
-    m_pImageProcess->wait(3000);
+    // 复刻修正：先停流并等取图线程退出，再拆界面（AcquireImageProcess 析构也有兜底，双保险）
+    stopAcquireThread();
     delete ui;
+}
+
+// 复刻修正：原先只有「停流按钮」这一条路径会等取图线程退出，而重新枚举、断连、关窗口时
+// 相机直接被停流/销毁，取图线程还在 Take 里用着相机的图像队列——线程与相机的生命周期没有对齐。
+// 现在凡是相机要停的地方都先走这里：线程退干净了，再动相机
+uint32_t ViewWidget::stopAcquireThread()
+{
+    // 断开图像信号：线程退出前队列里可能还有没取完的帧，不能再刷到窗口上（下次拉流时重新连接）
+    disconnect(m_pImageProcess, &AcquireImageProcess::sigUpdateImage, m_pViewBox, &GraphicsView::SetImage);
+    m_pImageProcess->requestStop();
+    // 停流会让图像队列 Stop()，唤醒可能正阻塞在 Take 上的线程；没在拉流时这一步什么也不做
+    auto ret = CameraContext::Instance()->stopGrabbing(m_pImageProcess->serial());
+    m_pImageProcess->wait();
+    return ret;
 }
 
 void ViewWidget::RespondMessage(int message)
 {
     if ((message & MESSAGE::CAMERA_DISCONNECT) == MESSAGE::CAMERA_DISCONNECT) {
+        stopAcquireThread(); // 相机已断开，取图线程必须随之退出
         m_pViewBox->Clear();
         setStarGrabbingState(false);
     }

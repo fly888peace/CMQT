@@ -33,6 +33,12 @@ MainWindow::MainWindow(QWidget* parent)
 
 MainWindow::~MainWindow()
 {
+    // 复刻修正：销毁顺序很重要。取图线程（ViewWidget）依赖相机对象，而相机对象随 ~ControlWidget
+    // 一起释放，交给 Qt 按创建顺序销毁子控件不保证谁先谁后——这里显式先销毁 ViewWidget，
+    // 它的析构会停流并等取图线程退出
+    delete m_pViewWidget;
+    delete m_pParamWidget;
+    delete m_pControlWidget;
     delete ui;
 }
 

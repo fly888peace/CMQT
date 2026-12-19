@@ -26,6 +26,8 @@ public:
 
     // 设置取图相机序列号
     void setSerial(QString serial);
+    // 取图线程当前读取的相机序列号（停流时要按它找到相机）
+    QString serial() const { return m_serial; }
     // 请求线程退出（需配合 wait() 等待真正退出）
     void requestStop();
 

@@ -39,6 +39,9 @@ private slots:
 
 private:
     void setStarGrabbingState(bool state);
+    // 停止取图线程：断开图像信号、停流（唤醒阻塞在 Take 的线程）、等线程真正退出，返回停流的错误码。
+    // 相机对象被销毁前（重新枚举、断连、程序退出）必须先调用，否则线程会访问已释放的图像队列
+    uint32_t stopAcquireThread();
 
 private:
     Ui::ViewWidget* ui;
