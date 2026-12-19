@@ -87,16 +87,10 @@ uint32_t CameraContext::getParamList(const QString serial, QVector<CameraParam>&
     if (m_serialCamMap.find(serial) == m_serialCamMap.end())
         return NOCAMERA_ERROR;
 
-    QVector<CameraParam> paramListTemp;
     auto camera = m_serialCamMap[serial];
-    camera->getParamList(paramListTemp);
-
-    for (auto var : paramListTemp) {
-        camera->readParam(var);
-        paramList.push_back(var);
-    }
-
-    return CHONGMING_OK;
+    // 复刻修正：这里只取参数的元信息，当前值由 ParamWidget 显示前逐个 readParam 读一次。
+    // 原先这里先读一遍、ParamWidget 再读一遍，每个参数白读一次（37 个参数就多出 37 次 SDK 往返）
+    return camera->getParamList(paramList);
 }
 
 uint32_t CameraContext::isConnect(const QString serial, bool& state)
