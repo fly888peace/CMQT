@@ -17,7 +17,9 @@ LoadingDialog::LoadingDialog(QWidget* parent)
     this->setFixedSize(250, 180);
 
     // 加载Loading动画
-    m_pLoadingMovie = new QMovie(":/loading.gif");
+    // 复刻修正：QMovie 挂到对话框上，随对话框一起销毁。原先没有 parent，HideLoading 删掉对话框后
+    // 动画对象还活着、播放定时器一直在跑——每点一次「枚举」就多泄漏一个，界面事件处理越来越慢
+    m_pLoadingMovie = new QMovie(":/loading.gif", QByteArray(), this);
     m_pLoadingMovie->setScaledSize(QSize(250, 180));
     ui->Gif_label->setMovie(m_pLoadingMovie);
     m_pLoadingMovie->start();
