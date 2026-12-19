@@ -87,7 +87,7 @@ CameraInterface (17 个纯虚函数)
 
 ```
 参数元信息 (CameraParamMetaInfo)
-  ├─ HikCamera：38 条硬编码静态表，5 个分组（HikCamera.cpp:184-222）
+  ├─ HikCamera：37 条硬编码静态表，5 个分组（HikCamera.cpp:184-222）
   └─ VirtualCamera：:/VirtualCameraParam.json 由 ParseUiJson 解析（VirtualCamera.cpp:29-31）
         ▼
 CameraParamModel (QAbstractItemModel，按 group 建二级树)
@@ -319,6 +319,7 @@ GigE / USB 海康相机各测一遍：枚举出真实序列号 → 连接 → �
 
 ```
 ControlWidget::on_Enumeration_Button_clicked
+  → notify(CAMERA_DISCONNECT)   ← 先让 ViewWidget 停掉取图线程（枚举会销毁所有旧相机对象）
   → CameraContext::EnumerationCamera → VirtualCamera::EnumCamera + HikCamera::EnumCamera
   → CameraFactory::createCamera（按 VenderName 建对象入 m_serialCamMap）
   → notify(CAMERA_ENUMRTION)
@@ -335,12 +336,14 @@ ViewWidget::on_Grabbing_Button_toggled
 
 ```
 读：ParamWidget::RespondMessage(CAMERA_CONNECT)
-  → CameraContext::getParamList（拿元信息表 + 逐项 readParam 刷当前值）
+  → CameraContext::getParamList（拿元信息表）
+  → ParamWidget::initParamWidget 逐项 readParam 刷当前值（每项只读一次）
   → CameraParamModel::addCameraParam（按 group 建二级树）
 写：编辑器值变 → OneCustomWidget::sigValueChanged
   → CameraParamDelegate::onValueChanged → model->setData(ParamRole)
   → model 发 SigValueChanged → ParamWidget::writeCameraParam
   → CameraContext::writeParam → HikCamera::writeParam（按 6 类型分发 MV_CC_Set*）
+  （只走这一条路径；编辑器关闭时的 setModelData 留空，不再写第二遍）
 ```
 
 **主链路 c（SDK 回调 → 屏幕，跨三线程）：**
@@ -350,7 +353,8 @@ ViewWidget::on_Grabbing_Button_toggled
   → HikConvert2Mat（MV_CC_ConvertPixelType 像素转换）→ m_imageQueue.Put
 [取图线程]     AcquireImageProcess::run
   → CameraContext::getImageLast（Take + cvMat2QImage）→ emit sigUpdateImage(QImage)
-[UI 线程]      GraphicsView::SetImage → QPixmap::fromImage → setPixmap → fitFrame
+[UI 线程]      GraphicsView::SetImage → QPixmap::fromImage → setPixmap
+               （仅图像尺寸变化时 fitFrame + 居中，连续帧之间缩放、拖动保持）
 ```
 
 ### 5.5 资源与国际化
@@ -441,7 +445,7 @@ ViewWidget::on_Grabbing_Button_toggled
 #### 阶段 F：端到端联调 ✅
 
 - [x] **F1** VirtualCamera 全流程走查（枚举/连接/拉流/改参/断连五项全过；另修复参数树列宽可拖拽、选中高亮半透明化）
-- [x] **F2** 真相机实测（MV-CA060-11GM，老固件厂商名 `Hikvision`，工厂加别名后枚举/连接/38 参数/3072×2048 拉流/悬停取色全过）
+- [x] **F2** 真相机实测（MV-CA060-11GM，老固件厂商名 `Hikvision`，工厂加别名后枚举/连接/37 参数/3072×2048 拉流/悬停取色全过）
 - [x] **F3** 异常路径手测（拉流中拔网线：连续超时弹窗反馈 ✅、断连强制 release ✅、重连报错链 `DEVICE_NOT_ACCESSIBLE` 精准定位 ✅；无卡死无崩溃）
 
 > 验收标准：UI 全流程与源工程行为一致；无崩溃、无报错弹窗误报；日志/错误码路径符合预期。
@@ -453,7 +457,7 @@ ViewWidget::on_Grabbing_Button_toggled
 | 方向 | 说明 |
 |------|------|
 | **新品牌相机** | 框架的立身之本：继承 `CameraInterface` + `registerCamera<T>` 一行注册，可接大华/巴斯勒/迈德威视 |
-| **参数表外置** | HikCamera 的 38 条参数目前硬编码，可像 VirtualCamera 一样 JSON 化，甚至直接解析相机 XML 节点树全量生成 |
+| **参数表外置** | HikCamera 的 37 条参数目前硬编码，可像 VirtualCamera 一样 JSON 化，甚至直接解析相机 XML 节点树全量生成 |
 | **图像录制/回放** | 在 `CameraImageQueue` 消费侧加落盘分支，支持录像与离线回放调试 |
 | **图像算法挂接** | `AcquireImageProcess` 是天然算法挂点：取图后先过 OpenCV 处理再显示（对接烛照的光度立体） |
 | **性能优化** | 队列零拷贝（Mat 池引用计数）、回调线程直转 QImage、显示帧率限制 |
@@ -488,3 +492,26 @@ ViewWidget::on_Grabbing_Button_toggled
 | 18 | `HikCamera.cpp:429` 等 | `readParam/writeParam/getFeatureAccessMode` 不做 `m_cameraHandle` 判空（与 connect 等函数风格不一致），句柄为空时调 SDK 会崩 | 统一入口判空 |
 | 19 | `ParamWidget.cpp:129` | `selected.indexes().first()` 未判空，清空选择时越界崩溃 | 先判 `isEmpty()` |
 | 20 | `CameraError.h:12-26` | 16 个错误码是序数（1,2,3…）非位掩码，命名风格易误导为可组合 | 注释明确"互斥序数"，或改枚举类 |
+
+---
+
+## 附二：复刻版代码走查修正清单（2026-12-19）
+
+阶段 F 收官后对复刻版自身做了一轮代码走查，修正了下面 10 处问题。它们多数是源工程设计里本来就有的隐患，
+做的时候没暴露，走查时才看出来。每条单独提交，并用离屏自测验证（见 SPRINT.md 阶段 G）。
+
+| # | 位置 | 问题 | 修正 |
+|---|------|------|------|
+| 1 | `ViewWidget`、`ControlWidget::on_Enumeration_Button_clicked`、`~MainWindow` | 取图线程通过 CameraContext 使用相机的图像队列，但只有「停流按钮」这条路径会等它退出；重新枚举、断连、关窗口时相机被直接停流或销毁，线程可能还阻塞在已释放的队列里 | 新增 `ViewWidget::stopAcquireThread()`：断开图像信号 → requestStop → 停流（队列 Stop 唤醒线程）→ wait。收到 CAMERA_DISCONNECT 和析构时都先调用；枚举前先广播一次 CAMERA_DISCONNECT；`~MainWindow` 显式先销毁 ViewWidget |
+| 2 | `ControlWidget::on_Connect_Button_toggled`、`HikCamera::stopGrabbing` | 停流失败时断开流程直接 return，相机再也断不开；且跳过了图像队列的 Stop()，取图线程干等 5 秒超时，期间再拉流线程起不来 | 停流失败也继续断连（断连会强制释放句柄）；stopGrabbing 无论成败都复位状态并 Stop 队列；拉流按钮的停止分支先停线程、复位界面再报错 |
+| 3 | `CameraParamDelegate::setModelData` | 值一变已经立即回写，编辑器关闭时 setModelData 又写一次，Cmd 类参数被相机执行两次 | setModelData 留空，回写只保留「值一变立即写」一条路径 |
+| 4 | `HikCamera::getFeatureAccessMode` | `MV_XML_AccessMode mode` 没有初值；节点在相机上不存在时 SDK 不写入它，可读/可写标志取决于栈上残留值 | 初始化为 AM_Undefined |
+| 5 | `HikCamera::acquire` | 上次 connect 失败不会 release，`m_pDeviceInfo` 一直指向上次枚举结果；本次枚举不到相机时旧指针通过判空，被拿去创建句柄 | acquire 开头置空 |
+| 6 | `ControlWidget` 两处 | `bool connectState` 未初始化：序列号不在映射表里时 isConnect 直接返回错误、不写它 | 初始化为 false |
+| 7 | `GraphicsView::SetImage` | 每来一帧都 fitFrame + 居中，拉流时缩放、拖动每帧被重置；另外为了记尺寸每帧整幅 copy | 只在图像尺寸变化时自适应；用 QSize 代替 QImage |
+| 8 | `CameraContext::getParamList` | 每个参数读两遍（这里一遍、ParamWidget 显示前又一遍） | 只返回元信息，由 ParamWidget 读一次 |
+| 9 | `LoadingDialog` | QMovie 没有 parent，HideLoading 删掉对话框后动画定时器一直空转，每点一次「枚举」泄漏一个，界面越来越慢 | `new QMovie(..., this)`，随对话框销毁 |
+| 10 | `HikCamera::getParamList` | `UserSetControl ` 组名带尾随空格，与虚拟相机 JSON 不一致；本文档曾误记为 38 条 | 去掉空格；更正为 37 条 |
+
+> 走查中排除的疑点：`ImageItem::hoverMoveEvent` 里的 `pixmap().toImage()` 看着像每次悬停都整幅转换，
+> 实测（3072×2048）仅 0.017 ms/次——Windows 下 QPixmap 是 raster 实现，toImage 只是浅拷贝，不需要改。
