@@ -50,7 +50,7 @@ private:
     ImageItem* m_pImageItem; // 图像元素
     QWidget* m_pPosInfoWidget; // 视觉窗口左下方，用于显示鼠标位置以及对应位置像素灰度值
     QLabel* m_pPosInfoLabel; // 显示灰度值的标签
-    QImage m_qImage; // 视觉窗口所显示的图像
+    QSize m_imageSize; // 当前显示的图像尺寸（为 0 表示还没有图像）
     QPixmap m_qTilePixmap = QPixmap(36, 36); // 背景图片方格
 };
 

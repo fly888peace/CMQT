@@ -77,14 +77,19 @@ void GraphicsView::SetImage(const QImage& image)
     // 加锁
     static QMutex mutex;
     QMutexLocker locker(&mutex);
-    m_qImage = image.copy();
     auto qPixmap = QPixmap::fromImage(image);
     m_pImageItem->w = qPixmap.width();
     m_pImageItem->h = qPixmap.height();
     m_pImageItem->setPixmap(qPixmap);
 
-    fitFrame();
-    OnCenter();
+    // 复刻修正：只在图像尺寸变化时（首帧、改分辨率）才重新自适应并居中。
+    // 原先每来一帧都 fitFrame + 居中，拉流时用户的滚轮缩放、拖动每帧都被重置；
+    // 另外原先为了记尺寸把整幅图 copy 了一份，其实只需要尺寸
+    if (qPixmap.size() != m_imageSize) {
+        m_imageSize = qPixmap.size();
+        fitFrame();
+        OnCenter();
+    }
     show();
 }
 
@@ -165,14 +170,14 @@ void GraphicsView::OnZoom(double scaleFactor)
 // 补齐应缩放的比例，使得图像和视觉窗口大小相适配
 void GraphicsView::fitFrame()
 {
-    if (this->width() < 1 || m_qImage.width() < 1)
+    if (this->width() < 1 || m_imageSize.width() < 1)
         return;
 
     // 计算缩放比例
     double winWidth = this->width();
     double winHeight = this->height();
-    double ScaleWidth = (m_qImage.width() + 1) / winWidth;
-    double ScaleHeight = (m_qImage.height() + 1) / winHeight;
+    double ScaleWidth = (m_imageSize.width() + 1) / winWidth;
+    double ScaleHeight = (m_imageSize.height() + 1) / winHeight;
     double s_temp = ScaleWidth >= ScaleHeight ? 1 / ScaleWidth : 1 / ScaleHeight;
     double scale = s_temp / m_dZoomValue;
 
