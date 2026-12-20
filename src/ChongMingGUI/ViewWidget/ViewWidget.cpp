@@ -106,11 +106,13 @@ void ViewWidget::on_Grabbing_Button_toggled(bool checked)
         m_pImageProcess->start();
 
         ListenerManger::Instance()->notify(MESSAGE::CAMERA_STARTGRAB);
+        emit SigStatusInfo(QStringLiteral("正在实时拉流 (%1)").arg(serial));
     } else {
         auto ret = stopAcquireThread();
 
         ListenerManger::Instance()->notify(MESSAGE::CAMERA_STOPTGRAB);
         CHECK_RETURN(ret);
+        emit SigStatusInfo(QStringLiteral("已停止拉流 (%1)").arg(serial));
     }
 }
 

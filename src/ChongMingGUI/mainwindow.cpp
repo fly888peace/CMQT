@@ -34,6 +34,8 @@ MainWindow::MainWindow(QWidget* parent)
     connect(m_pCorrectionWidget, &CorrectionWidget::SigUpdateErrorInfo, this, &MainWindow::OnUpdateErrorInfo);
 
     // 标定/矫正预览与状态联动
+    connect(m_pControlWidget, &ControlWidget::SigStatusInfo, this, &MainWindow::OnUpdateStatusInfo);
+    connect(m_pViewWidget, &ViewWidget::SigStatusInfo, this, &MainWindow::OnUpdateStatusInfo);
     connect(m_pCorrectionWidget, &CorrectionWidget::SigPreviewImage, m_pViewWidget, &ViewWidget::showPreviewImage);
     connect(m_pCorrectionWidget, &CorrectionWidget::SigStatusMessage, this, &MainWindow::OnUpdateStatusInfo);
     connect(m_pViewWidget, &ViewWidget::SigProcessMetrics, m_pCorrectionWidget, &CorrectionWidget::onProcessMetricsUpdated);

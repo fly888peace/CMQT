@@ -38,6 +38,7 @@ public slots:
 
 signals:
     void SigUpdateErrorInfo(QString info);
+    void SigStatusInfo(QString info);
     void SigProcessMetrics(double processMs, bool distortionApplied, bool adjustApplied);
 
 private slots:

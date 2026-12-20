@@ -117,7 +117,9 @@ void CameraParamDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
         ? option.palette.color(QPalette::Active, QPalette::Text)
         : option.palette.color(QPalette::Disabled, QPalette::Text);
     painter->setPen(textColor);
-    painter->drawText(option.rect, Qt::AlignLeft | Qt::AlignVCenter, text);
+    const QRect textRect = option.rect.adjusted(4, 0, -4, 0);
+    const QString elided = option.fontMetrics.elidedText(text, Qt::ElideRight, qMax(0, textRect.width()));
+    painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, elided);
 
     // 3. 绘制网格线
     QPen pen(QColor(220, 220, 220), 1, Qt::SolidLine);

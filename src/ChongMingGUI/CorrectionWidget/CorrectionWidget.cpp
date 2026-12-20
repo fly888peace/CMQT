@@ -513,6 +513,12 @@ void CorrectionWidget::onAdjustControlsChanged()
     if (m_updatingUi) {
         return;
     }
+    // 用户直接拖动滑块或勾选 CLAHE 时自动开启软件图像调节，所见即所得
+    if (sender() != m_chkAdjustEnable && !m_chkAdjustEnable->isChecked()) {
+        const QSignalBlocker blocker(m_chkAdjustEnable);
+        m_chkAdjustEnable->setChecked(true);
+    }
+
     const int brightness = m_sliderBrightness->value();
     const double contrast = m_sliderContrast->value() / 100.0;
     const double gamma = m_sliderGamma->value() / 100.0;

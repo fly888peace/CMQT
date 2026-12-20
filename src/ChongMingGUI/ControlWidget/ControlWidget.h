@@ -38,6 +38,8 @@ public:
 signals:
     // 更新报错信息
     void SigUpdateErrorInfo(QString info);
+    // 更新状态栏常规状态提示
+    void SigStatusInfo(QString info);
 
 private slots: // 页面按钮的信号槽
                // 枚举按钮，重新枚举相机，刷新枚举相机列表

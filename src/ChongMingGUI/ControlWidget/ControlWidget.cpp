@@ -49,11 +49,15 @@ void ControlWidget::on_Enumeration_Button_clicked()
     m_cameraMetaInfos.clear();
     m_cameraMetaInfos = cameras;
     for (CameraMetaInfo cameraInfo : m_cameraMetaInfos) {
-        ui->Camera_listWidget->addItem(cameraInfo.UserDefineID + "(" + cameraInfo.Serial + ")");
+        const QString displayName = !cameraInfo.UserDefineID.isEmpty()
+            ? cameraInfo.UserDefineID
+            : cameraInfo.VenderName;
+        ui->Camera_listWidget->addItem(displayName + "(" + cameraInfo.Serial + ")");
     }
 
     // 发送监听事件
     ListenerManger::Instance()->notify(MESSAGE::CAMERA_ENUMRTION);
+    emit SigStatusInfo(QStringLiteral("已枚举到 %1 台相机").arg(m_cameraMetaInfos.size()));
     LoadingDialog::HideLoading();
 }
 
@@ -71,6 +75,7 @@ void ControlWidget::on_SaveConfig_Button_clicked()
         return;
 
     CHECK_RETURN(CameraContext::Instance()->saveConfig(serial, filePath));
+    emit SigStatusInfo(QStringLiteral("相机配置文件已保存：%1").arg(filePath));
 }
 
 // 导入相机参数槽函数
@@ -88,6 +93,7 @@ void ControlWidget::on_LoadConfig_Button_clicked()
 
     CHECK_RETURN(CameraContext::Instance()->loadConfig(serial, filePath));
     ListenerManger::Instance()->notify(MESSAGE::CAMERA_CONFIG_LOADED);
+    emit SigStatusInfo(QStringLiteral("相机配置文件已加载：%1").arg(filePath));
 }
 
 // 切换相机槽函数
@@ -145,10 +151,12 @@ void ControlWidget::on_Connect_Button_toggled(bool checked)
         CHECK_RETURN(CameraContext::Instance()->disconnect(serial));
         ui->Connect_Button->setStyleSheet("QPushButton{image:url(:/Connect.png);}");
         ListenerManger::Instance()->notify(MESSAGE::CAMERA_DISCONNECT);
+        emit SigStatusInfo(QStringLiteral("相机已断开 (%1)").arg(serial));
     } else {
         CHECK_RETURN(CameraContext::Instance()->connect(serial));
         ui->Connect_Button->setStyleSheet("QPushButton{image:url(:/DisConnect.png);}");
         ListenerManger::Instance()->notify(MESSAGE::CAMERA_CONNECT);
+        emit SigStatusInfo(QStringLiteral("相机已连接 (%1)").arg(serial));
     }
 }
 
