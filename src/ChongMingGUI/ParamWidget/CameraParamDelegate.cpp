@@ -104,9 +104,16 @@ void CameraParamDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
         painter->fillRect(option.rect, hlColor);
     }
 
-    // 2. 绘制文本内容（不需要缩进处理；颜色按可用/禁用状态取，保证选中底上可读）
+    // 2. 绘制文本内容（不需要缩进处理；颜色按可用/禁用及叶子参数只读状态取，保证选中底上可读）
     QString text = index.data().toString();
-    QColor textColor = enabled
+    bool isReadOnlyLeaf = false;
+    if (index.column() == CameraParamModel::ColType::VALUE) {
+        const CameraParam param = index.data(CameraParamModel::ParamRole).value<CameraParam>();
+        if (param.type() != UNKNOWN && !param.isWriteable()) {
+            isReadOnlyLeaf = true;
+        }
+    }
+    QColor textColor = (enabled && !isReadOnlyLeaf)
         ? option.palette.color(QPalette::Active, QPalette::Text)
         : option.palette.color(QPalette::Disabled, QPalette::Text);
     painter->setPen(textColor);

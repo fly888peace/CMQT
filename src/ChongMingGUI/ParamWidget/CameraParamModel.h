@@ -6,13 +6,13 @@
  *
  **************************************************/
 
+#include "CameraInterface/CMCameraParam.h"
 #include <QAbstractItemModel>
 #include <QModelIndex>
 #include <QVariant>
 #include <QVector>
 
 class CameraParamItem;
-class CameraParam;
 class CameraParamModel : public QAbstractItemModel {
     Q_OBJECT
 public:
@@ -33,6 +33,10 @@ public:
     // 【1】自定义接口组
     // 添加模型数据
     void addCameraParam(CameraParam& param);
+    // 按树顺序返回所有叶子参数
+    QVector<CameraParam> allCameraParams() const;
+    // 按 (group, name) 原地更新参数并通知视图重绘（不触发 SigValueChanged）
+    bool updateCameraParam(const CameraParam& param);
     void clear(); // 清空数据
 
     // 【2】只读模型接口组

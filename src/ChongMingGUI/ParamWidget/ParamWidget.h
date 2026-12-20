@@ -36,6 +36,7 @@ public:
     ~ParamWidget();
 
     void initParamWidget(QVector<CameraParam> paramList);
+    void refreshAllParams();
     void clearParamWidget();
     void writeCameraParam(const QModelIndex& index);
     void RespondMessage(int message) override;

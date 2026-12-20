@@ -13,7 +13,9 @@
  **************************************************/
 
 #include "../CameraInterface/CameraInterface.h"
+#include <QMap>
 #include <QObject>
+#include <QVariant>
 #include <atomic>
 #include <thread>
 
@@ -72,6 +74,7 @@ private:
     std::atomic<bool> m_connect { false };
     std::atomic<bool> m_starGrabbing { false };
     std::thread m_grabThread; // 出图线程（成员对象，可 join，替代源工程的 detached 临时线程）
+    QMap<QString, QVariant> m_paramValues; // 持久化参数写入值，供 readParam 与配置导入导出使用
 };
 
 #endif // VIRTUALCAMERA_H

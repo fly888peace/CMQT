@@ -1,8 +1,34 @@
 #include "VirtualCamera.h"
 #include "../ParseUiJson/ParseUiJson.h"
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QSet>
 #include <chrono>
 #include <ctime>
 #include <thread>
+
+namespace {
+bool isGrabLockedParam(const QString& name)
+{
+    static const QSet<QString> kLocked = {
+        QStringLiteral("Width"),
+        QStringLiteral("Height"),
+        QStringLiteral("OffsetX"),
+        QStringLiteral("OffsetY"),
+        QStringLiteral("PixelFormat"),
+        QStringLiteral("ReverseX"),
+        QStringLiteral("ReverseY"),
+        QStringLiteral("AcquisitionMode"),
+        QStringLiteral("UserSetLoad"),
+        QStringLiteral("UserSetSave"),
+        QStringLiteral("AcquisitionStart"),
+        QStringLiteral("AcquisitionStop")
+    };
+    return kLocked.contains(name);
+}
+}
 
 const QString VirtualCamera::VIRTUAL_CAMERA_NAME = "VirtualCamera";
 const QString VirtualCamera::VIRTUAL_CAMERA_SERIAL = "Vir123456";
@@ -124,11 +150,43 @@ uint32_t VirtualCamera::stopGrabbing()
 
 uint32_t VirtualCamera::loadConfig(const QString path)
 {
+    if (path.isEmpty()) {
+        return CAMERA_CONFIG_LOAD_FAILED;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return CAMERA_CONFIG_LOAD_FAILED;
+    }
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+        return CAMERA_CONFIG_LOAD_FAILED;
+    }
+    m_paramValues.clear();
+    const QJsonObject obj = doc.object();
+    for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+        m_paramValues[it.key()] = it.value().toVariant();
+    }
     return CHONGMING_OK;
 }
 
 uint32_t VirtualCamera::saveConfig(const QString path)
 {
+    if (path.isEmpty()) {
+        return CAMERA_CONFIG_SAVE_FAILED;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return CAMERA_CONFIG_SAVE_FAILED;
+    }
+    QJsonObject obj;
+    for (auto it = m_paramValues.constBegin(); it != m_paramValues.constEnd(); ++it) {
+        obj.insert(it.key(), QJsonValue::fromVariant(it.value()));
+    }
+    const QByteArray bytes = QJsonDocument(obj).toJson(QJsonDocument::Indented);
+    if (file.write(bytes) != bytes.size()) {
+        return CAMERA_CONFIG_SAVE_FAILED;
+    }
     return CHONGMING_OK;
 }
 
@@ -141,39 +199,52 @@ uint32_t VirtualCamera::readParam(CameraParam& param)
 {
     param.setValid(true);
     param.setReadable(true);
-    param.setWriteable(true);
+    param.setWriteable(!(m_starGrabbing.load() && isGrabLockedParam(param.name())));
 
-    // 读取参数
+    const QString& name = param.name();
+    const bool hasStored = m_paramValues.contains(name);
+
+    // 读取参数（优先返回已写入的值，否则回退默认值）
     if (param.type() == INT) {
         IntParam varParam = param.GetValue().value<IntParam>();
-        varParam.value = 30;
+        varParam.value = hasStored ? m_paramValues.value(name).toLongLong() : 30;
         varParam.increment = 1;
         varParam.min = 0;
         varParam.max = 100;
         param.SetValue(QVariant::fromValue(varParam));
     } else if (param.type() == DOUBLE) {
         DoubleParam varParam = param.GetValue().value<DoubleParam>();
-        varParam.value = 55.6;
+        varParam.value = hasStored ? m_paramValues.value(name).toDouble() : 55.6;
         varParam.min = 0;
         varParam.max = 1000;
         param.SetValue(QVariant::fromValue(varParam));
     } else if (param.type() == ENUM) {
         // 获取当前枚举值的条目
         EnumParam varParam = param.GetValue().value<EnumParam>();
-        varParam.value = "item1";
-        varParam.valueInt = 0;
         varParam.availableInt = QVector<int> { 0, 1, 2 };
         varParam.availableValue = QVector<QString> { "item1", "item2", "item3" };
+        int idx = 0;
+        if (hasStored) {
+            const QVariant stored = m_paramValues.value(name);
+            int found = (stored.typeId() == QMetaType::QString)
+                ? varParam.availableValue.indexOf(stored.toString())
+                : varParam.availableInt.indexOf(stored.toInt());
+            if (found >= 0) {
+                idx = found;
+            }
+        }
+        varParam.valueInt = varParam.availableInt.at(idx);
+        varParam.value = varParam.availableValue.at(idx);
         param.SetValue(QVariant::fromValue(varParam));
     } else if (param.type() == BOOL) {
         BoolParam varParam = param.GetValue().value<BoolParam>();
-        varParam.value = false;
+        varParam.value = hasStored ? m_paramValues.value(name).toBool() : false;
         param.SetValue(QVariant::fromValue(varParam));
     } else if (param.type() == CMD) {
         // CMD参数不需要任何读取操作
     } else if (param.type() == STRING) {
         StringParam varParam = param.GetValue().value<StringParam>();
-        varParam.value = "string_value";
+        varParam.value = hasStored ? m_paramValues.value(name).toString() : QStringLiteral("string_value");
         varParam.nMaxLength = 16;
         param.SetValue(QVariant::fromValue(varParam));
     }
@@ -183,6 +254,33 @@ uint32_t VirtualCamera::readParam(CameraParam& param)
 
 uint32_t VirtualCamera::writeParam(CameraParam& param)
 {
+    if (m_starGrabbing.load() && isGrabLockedParam(param.name())) {
+        return WRITE_PARAM_FAILED;
+    }
+
+    const QString& name = param.name();
+    switch (param.type()) {
+    case INT:
+        m_paramValues[name] = static_cast<qlonglong>(param.GetValue().value<IntParam>().value);
+        break;
+    case DOUBLE:
+        m_paramValues[name] = param.GetValue().value<DoubleParam>().value;
+        break;
+    case ENUM: {
+        const EnumParam ep = param.GetValue().value<EnumParam>();
+        m_paramValues[name] = ep.value.isEmpty() ? QVariant(ep.valueInt) : QVariant(ep.value);
+        break;
+    }
+    case BOOL:
+        m_paramValues[name] = param.GetValue().value<BoolParam>().value;
+        break;
+    case STRING:
+        m_paramValues[name] = param.GetValue().value<StringParam>().value;
+        break;
+    case CMD:
+    default:
+        break;
+    }
     return CHONGMING_OK;
 }
 

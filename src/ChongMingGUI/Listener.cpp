@@ -63,4 +63,7 @@ void ListenerManger::registerMessage(int message, Listener* listener)
     if ((message & MESSAGE::CAMERA_CAMERASWICH) == MESSAGE::CAMERA_CAMERASWICH) {
         Register(MESSAGE::CAMERA_CAMERASWICH);
     }
+    if ((message & MESSAGE::CAMERA_CONFIG_LOADED) == MESSAGE::CAMERA_CONFIG_LOADED) {
+        Register(MESSAGE::CAMERA_CONFIG_LOADED);
+    }
 }

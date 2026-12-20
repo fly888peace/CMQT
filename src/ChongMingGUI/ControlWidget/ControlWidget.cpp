@@ -87,6 +87,7 @@ void ControlWidget::on_LoadConfig_Button_clicked()
         return;
 
     CHECK_RETURN(CameraContext::Instance()->loadConfig(serial, filePath));
+    ListenerManger::Instance()->notify(MESSAGE::CAMERA_CONFIG_LOADED);
 }
 
 // 切换相机槽函数

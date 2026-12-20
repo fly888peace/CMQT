@@ -30,7 +30,8 @@ enum MESSAGE {
     CAMERA_DISCONNECT = 0x00000004, // 相机断连
     CAMERA_STARTGRAB = 0x00000008, // 相机开启拉流
     CAMERA_STOPTGRAB = 0x00000010, // 相机断开拉流
-    CAMERA_CAMERASWICH = 0x00000020 // 相机切换
+    CAMERA_CAMERASWICH = 0x00000020, // 相机切换
+    CAMERA_CONFIG_LOADED = 0x00000040 // 相机配置加载完成
 };
 
 class Listener {

@@ -170,6 +170,49 @@ void CameraParamModel::addCameraParam(CameraParam& param)
     pNewItem->setData(QVariant::fromValue(param));
 }
 
+QVector<CameraParam> CameraParamModel::allCameraParams() const
+{
+    QVector<CameraParam> result;
+    if (!m_pRootItem)
+        return result;
+
+    for (int g = 0; g < m_pRootItem->childCount(); ++g) {
+        CameraParamItem* groupItem = m_pRootItem->child(g);
+        if (!groupItem)
+            continue;
+        for (int r = 0; r < groupItem->childCount(); ++r) {
+            CameraParamItem* leafItem = groupItem->child(r);
+            if (!leafItem)
+                continue;
+            result.push_back(leafItem->data().value<CameraParam>());
+        }
+    }
+    return result;
+}
+
+bool CameraParamModel::updateCameraParam(const CameraParam& param)
+{
+    auto groupIt = m_groups.find(param.group());
+    if (groupIt == m_groups.end() || !groupIt.value())
+        return false;
+
+    CameraParamItem* groupItem = groupIt.value();
+    for (int r = 0; r < groupItem->childCount(); ++r) {
+        CameraParamItem* leafItem = groupItem->child(r);
+        if (!leafItem)
+            continue;
+        const CameraParam existing = leafItem->data().value<CameraParam>();
+        if (existing.name() == param.name()) {
+            leafItem->setData(QVariant::fromValue(param));
+            const QModelIndex nameIdx = createIndex(r, ColType::NAME, leafItem);
+            const QModelIndex valueIdx = createIndex(r, ColType::VALUE, leafItem);
+            emit dataChanged(nameIdx, valueIdx, { Qt::DisplayRole, Qt::EditRole, ParamRole });
+            return true;
+        }
+    }
+    return false;
+}
+
 void CameraParamModel::clear()
 {
     // 复刻修正（DEV_SPEC 附录 #14）：用 begin/endResetModel 包裹，

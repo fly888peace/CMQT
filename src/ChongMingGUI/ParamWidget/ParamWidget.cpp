@@ -7,8 +7,12 @@
 #include "ParamWidget/CameraParamDelegate.h"
 #include "ParamWidget/CameraParamItem.h"
 #include "ParamWidget/CameraParamModel.h"
+#include "ParamWidget/OneCustomWidget.h"
 #include "ui_ParamWidget.h"
+#include <QAbstractItemDelegate>
 #include <QDebug>
+#include <QMetaObject>
+#include <QTimer>
 
 ParamWidget::ParamWidget(ControlWidget* controlWidget, QWidget* parent)
     : QWidget(parent)
@@ -56,7 +60,8 @@ ParamWidget::ParamWidget(ControlWidget* controlWidget, QWidget* parent)
             | MESSAGE::CAMERA_ENUMRTION
             | MESSAGE::CAMERA_STARTGRAB
             | MESSAGE::CAMERA_STOPTGRAB
-            | MESSAGE::CAMERA_CAMERASWICH,
+            | MESSAGE::CAMERA_CAMERASWICH
+            | MESSAGE::CAMERA_CONFIG_LOADED,
         this);
 }
 
@@ -70,6 +75,9 @@ void ParamWidget::initParamWidget(QVector<CameraParam> paramList)
     CameraMetaInfo currentCameraInfo = m_pControlWidget->GetCurrentCameraInfo();
     QString serial = currentCameraInfo.Serial;
 
+    bool grabbing = false;
+    CameraContext::Instance()->isGrabbing(serial, grabbing);
+
     for (auto param : paramList) {
         // 先读取参数
         auto ret = CameraContext::Instance()->readParam(serial, param);
@@ -77,9 +85,51 @@ void ParamWidget::initParamWidget(QVector<CameraParam> paramList)
             QString error = param.name() + QString(" read failed");
             emit SigUpdateErrorInfo(error);
         }
+        if (grabbing && (param.name() == "AcquisitionStart" || param.name() == "AcquisitionStop")) {
+            param.setWriteable(false);
+        }
 
         // 将参数显示在参数窗口
         m_pModel->addCameraParam(param);
+    }
+}
+
+void ParamWidget::refreshAllParams()
+{
+    CameraMetaInfo currentCameraInfo = m_pControlWidget->GetCurrentCameraInfo();
+    QString serial = currentCameraInfo.Serial;
+    if (serial.isEmpty()) {
+        return;
+    }
+
+    bool connected = false;
+    if (CameraContext::Instance()->isConnect(serial, connected) != CHONGMING_OK || !connected) {
+        return;
+    }
+
+    // 刷新前先关闭可能打开的瞬态编辑器（setModelData 为空实现，不会触发二次写入）
+    if (auto* ed = m_pParamTreeView->viewport()->findChild<OneCustomWidget*>()) {
+        ed->clearFocus();
+        QMetaObject::invokeMethod(m_pParamTreeView, "closeEditor",
+            Q_ARG(QWidget*, ed),
+            Q_ARG(QAbstractItemDelegate::EndEditHint, QAbstractItemDelegate::NoHint));
+    }
+
+    bool grabbing = false;
+    CameraContext::Instance()->isGrabbing(serial, grabbing);
+
+    QVector<CameraParam> params = m_pModel->allCameraParams();
+    for (CameraParam& param : params) {
+        auto ret = CameraContext::Instance()->readParam(serial, param);
+        if (ret != CHONGMING_OK) {
+            QString error = param.name() + QString(" read failed");
+            emit SigUpdateErrorInfo(error);
+            continue;
+        }
+        if (grabbing && (param.name() == "AcquisitionStart" || param.name() == "AcquisitionStop")) {
+            param.setWriteable(false);
+        }
+        m_pModel->updateCameraParam(param);
     }
 }
 
@@ -100,6 +150,12 @@ void ParamWidget::writeCameraParam(const QModelIndex& index)
     QString serial = currentCameraInfo.Serial;
 
     CHECK_RETURN(CameraContext::Instance()->writeParam(serial, curCameraParam));
+
+    // BOOL/ENUM/CMD 写入后可能联动改变依赖节点读写权限或取值，延后到下一次事件循环刷新
+    const CMParamType type = curCameraParam.type();
+    if (type == BOOL || type == ENUM || type == CMD) {
+        QTimer::singleShot(0, this, &ParamWidget::refreshAllParams);
+    }
 }
 
 void ParamWidget::RespondMessage(int message)
@@ -110,24 +166,30 @@ void ParamWidget::RespondMessage(int message)
     if ((message & MESSAGE::CAMERA_CONNECT) == MESSAGE::CAMERA_CONNECT) {
         this->setEnabled(true);
 
-        // 相机连接时，读取相机参数
+        // 相机连接时，读取相机参数（不调用 on_Refresh_Button_clicked，避免重复读取一遍）
         CameraMetaInfo currentCameraInfo = m_pControlWidget->GetCurrentCameraInfo();
         QVector<CameraParam> paramList;
         CameraContext::Instance()->getParamList(currentCameraInfo.Serial, paramList);
         initParamWidget(paramList); // 显示参数列表
-        on_Refresh_Button_clicked();
+        m_pParamTreeView->reset();
+        m_pParamTreeView->expandAll();
     }
     if ((message & MESSAGE::CAMERA_DISCONNECT) == MESSAGE::CAMERA_DISCONNECT) {
         clearParamWidget();
     }
     if ((message & MESSAGE::CAMERA_STARTGRAB) == MESSAGE::CAMERA_STARTGRAB) {
-        this->setEnabled(false);
+        // 拉流中保持参数面板可用，实时刷新各参数访问权限与当前值（支持在线调参）
+        refreshAllParams();
     }
     if ((message & MESSAGE::CAMERA_STOPTGRAB) == MESSAGE::CAMERA_STOPTGRAB) {
         this->setEnabled(true);
+        refreshAllParams();
     }
     if ((message & MESSAGE::CAMERA_CAMERASWICH) == MESSAGE::CAMERA_CAMERASWICH) {
         clearParamWidget();
+    }
+    if ((message & MESSAGE::CAMERA_CONFIG_LOADED) == MESSAGE::CAMERA_CONFIG_LOADED) {
+        refreshAllParams();
     }
 }
 
@@ -151,6 +213,5 @@ void ParamWidget::OnUpdataSelection(const QItemSelection& selected, const QItemS
 
 void ParamWidget::on_Refresh_Button_clicked()
 {
-    m_pParamTreeView->reset();
-    m_pParamTreeView->expandAll();
+    refreshAllParams();
 }
