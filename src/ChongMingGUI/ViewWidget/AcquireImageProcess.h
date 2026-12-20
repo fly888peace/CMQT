@@ -18,6 +18,8 @@
 #include <QThread>
 #include <atomic>
 
+class ImagePipeline;
+
 class AcquireImageProcess : public QThread {
     Q_OBJECT
 public:
@@ -28,11 +30,15 @@ public:
     void setSerial(QString serial);
     // 取图线程当前读取的相机序列号（停流时要按它找到相机）
     QString serial() const { return m_serial; }
+    // 绑定实时图像处理管线（生命周期长于取图线程，由 MainWindow 统一管理）
+    void setImagePipeline(ImagePipeline* pipeline);
     // 请求线程退出（需配合 wait() 等待真正退出）
     void requestStop();
 
 signals:
     void sigUpdateImage(const QImage& iamge);
+    // 周期性上报单帧处理耗时与状态（ms）
+    void sigProcessMetrics(double processMs, bool distortionApplied, bool adjustApplied);
     // 连续取图超时报错（如拉流中拔网线），由 ViewWidget 转发给 MainWindow 弹窗
     void sigErrorInfo(QString info);
 
@@ -41,6 +47,7 @@ protected:
 
 private:
     QString m_serial {};
+    ImagePipeline* m_pipeline { nullptr };
     std::atomic<bool> m_needStop { false };
 };
 

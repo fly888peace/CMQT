@@ -21,6 +21,11 @@ SOURCES += \
     CameraInterface/CameraContext.cpp \
     CameraInterface/CameraImageQueue.cpp \
     ControlWidget/ControlWidget.cpp \
+    CorrectionWidget/CorrectionWidget.cpp \
+    ImageProcess/CameraCalibrator.cpp \
+    ImageProcess/DistortionCorrector.cpp \
+    ImageProcess/ImageAdjuster.cpp \
+    ImageProcess/ImagePipeline.cpp \
     Listener.cpp \
     LoadingDialog/LoadingDialog.cpp \
     ParamWidget/CameraParamDelegate.cpp \
@@ -42,7 +47,7 @@ SOURCES += \
     main.cpp \
     mainwindow.cpp
 
-# 头文件：同上（源工程这里的 CMCamraMetaInfo.h 是拼写错误，复刻时修正）
+# 头文件
 HEADERS += \
     AppStyle/AppStyle.h \
     CameraFactory/CameraFactory.h \
@@ -55,6 +60,11 @@ HEADERS += \
     CameraInterface/CameraImageQueue.h \
     CameraInterface/CameraInterface.h \
     ControlWidget/ControlWidget.h \
+    CorrectionWidget/CorrectionWidget.h \
+    ImageProcess/CameraCalibrator.h \
+    ImageProcess/DistortionCorrector.h \
+    ImageProcess/ImageAdjuster.h \
+    ImageProcess/ImagePipeline.h \
     Listener.h \
     LoadingDialog/LoadingDialog.h \
     ParamWidget/CameraParamDelegate.h \

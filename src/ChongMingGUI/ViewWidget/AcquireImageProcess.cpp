@@ -1,6 +1,9 @@
 #include "AcquireImageProcess.h"
 #include "CameraInterface/CameraContext.h"
 #include "CameraInterface/CameraError.h"
+#include "ImageProcess/ImagePipeline.h"
+#include "Utils/ImageConver.h"
+#include <QElapsedTimer>
 
 AcquireImageProcess::AcquireImageProcess(QObject* parent)
     : QThread(parent)
@@ -19,6 +22,11 @@ void AcquireImageProcess::setSerial(QString serial)
     m_serial = serial;
 }
 
+void AcquireImageProcess::setImagePipeline(ImagePipeline* pipeline)
+{
+    m_pipeline = pipeline;
+}
+
 void AcquireImageProcess::requestStop()
 {
     m_needStop = true;
@@ -29,12 +37,14 @@ void AcquireImageProcess::run()
     m_needStop = false;
     int timeoutCount = 0; // 连续超时计数（拉流中拔网线场景：SDK 不再出图，队列一直空）
     bool timeoutReported = false;
+    QElapsedTimer metricsTimer;
+    metricsTimer.start();
+    bool firstMetrics = true;
+
     while (!m_needStop) {
-        QImage image;
-        auto ret = CameraContext::Instance()->getImageLast(m_serial, image);
+        cv::Mat rawMat;
+        auto ret = CameraContext::Instance()->getImageLast(m_serial, rawMat);
         if (ret == GETIAMGE_TIMEOUT) { // 采图超时
-            // 复刻增补：连续 3 次超时（约 15 秒）向 UI 报一次错，
-            // 源工程静默 continue，用户拔了网线都毫无感知
             if (++timeoutCount >= 3 && !timeoutReported) {
                 timeoutReported = true;
                 emit sigErrorInfo(getErrorInfoEn(GETIAMGE_TIMEOUT));
@@ -50,7 +60,21 @@ void AcquireImageProcess::run()
         timeoutCount = 0;
         timeoutReported = false;
 
-        // 将图像通过信号槽发送给视觉窗口（跨线程自动走 QueuedConnection）
-        emit sigUpdateImage(image);
+        cv::Mat outputMat = rawMat;
+        if (m_pipeline) {
+            PipelineMetrics metrics;
+            outputMat = m_pipeline->process(rawMat, &metrics);
+            if (firstMetrics || metricsTimer.elapsed() >= 200) {
+                firstMetrics = false;
+                metricsTimer.restart();
+                emit sigProcessMetrics(metrics.lastProcessMs, metrics.distortionApplied, metrics.adjustApplied);
+            }
+        }
+
+        // 将处理后的图像转换为 QImage 并通过信号槽发送给视觉窗口（跨线程自动走 QueuedConnection）
+        QImage image = ImageConver::cvMat2QImage(outputMat);
+        if (!image.isNull()) {
+            emit sigUpdateImage(image);
+        }
     }
 }

@@ -22,6 +22,7 @@
 #include <QString>
 #include <QVector>
 #include <map>
+#include <opencv2/core.hpp>
 
 // 宏定义，用于检查CameraContext接口的返回值
 // 注意：只能在「继承 QObject 且定义了 SigUpdateErrorInfo(QString) 信号」的类成员函数里使用，
@@ -70,8 +71,10 @@ public:
     uint32_t readParam(const QString serial, CameraParam& param);
     // 写入参数
     uint32_t writeParam(const QString serial, CameraParam& param);
-    // 获取图像
+    // 获取图像（QImage 版本，便于直接显示）
     uint32_t getImageLast(const QString serial, QImage& qImage);
+    // 获取原始 OpenCV 图像（供图像处理管线做畸变矫正与图像调节，避免 Mat↔QImage 来回转换）
+    uint32_t getImageLast(const QString serial, cv::Mat& cvImage);
 
 private:
     // 单例模式需要将构造与析构函数置为private

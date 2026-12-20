@@ -274,20 +274,23 @@ uint32_t CameraContext::writeParam(const QString serial, CameraParam& param)
     return CHONGMING_OK;
 }
 
-uint32_t CameraContext::getImageLast(const QString serial, QImage& image)
+uint32_t CameraContext::getImageLast(const QString serial, cv::Mat& cvImage)
 {
     if (m_serialCamMap.find(serial) == m_serialCamMap.end())
         return NOCAMERA_ERROR;
 
     CameraInterface* camera = m_serialCamMap[serial];
+    return camera->getImageLast(cvImage);
+}
+
+uint32_t CameraContext::getImageLast(const QString serial, QImage& image)
+{
     cv::Mat cvImage;
-    // 复刻修正：直接透传底层错误码（队列现在能返回 GETIAMGE_TIMEOUT / CAMERA_QUEUE_STOPPED），
-    // 源工程把所有失败一律翻译成 GETIAMGE_TIMEOUT，掩盖了真实原因
-    auto ret = camera->getImageLast(cvImage);
+    auto ret = getImageLast(serial, cvImage);
     if (ret != CHONGMING_OK)
         return ret;
 
-    // 成功取到图像，将cv::Mat格式转换为QImage，传递给视觉窗口显示
+    // 成功取到图像，将 cv::Mat 格式转换为 QImage，传递给视觉窗口显示
     image = ImageConver::cvMat2QImage(cvImage);
 
     return CHONGMING_OK;

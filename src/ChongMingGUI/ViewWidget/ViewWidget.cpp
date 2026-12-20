@@ -5,24 +5,29 @@
 #include "CameraInterface/CameraContext.h"
 #include "CameraInterface/CameraError.h"
 #include "ControlWidget/ControlWidget.h"
+#include "ImageProcess/ImagePipeline.h"
 #include "ViewWidget/GraphicsView.h"
 #include "ui_ViewWidget.h"
 
-ViewWidget::ViewWidget(ControlWidget* controlWidget, QWidget* parent)
+ViewWidget::ViewWidget(ControlWidget* controlWidget, ImagePipeline* imagePipeline, QWidget* parent)
     : QWidget(parent)
     , Listener()
     , ui(new Ui::ViewWidget)
     , m_pViewBox(new GraphicsView())
     , m_pControlWidget(controlWidget)
-    , m_pImageProcess(new AcquireImageProcess(this)) // 复刻修正：挂到父子树，源工程裸 new 泄漏
+    , m_pImagePipeline(imagePipeline)
+    , m_pImageProcess(new AcquireImageProcess(this))
 {
     ui->setupUi(this);
     ui->ViewBox_widget->layout()->addWidget(m_pViewBox);
+    m_pImageProcess->setImagePipeline(m_pImagePipeline);
 
     // 创建信号槽
     connect(m_pImageProcess, &AcquireImageProcess::sigUpdateImage, m_pViewBox, &GraphicsView::SetImage);
     // 取图线程的报错（如连续超时）转发给 MainWindow
     connect(m_pImageProcess, &AcquireImageProcess::sigErrorInfo, this, &ViewWidget::SigUpdateErrorInfo);
+    // 转发图像处理性能指标
+    connect(m_pImageProcess, &AcquireImageProcess::sigProcessMetrics, this, &ViewWidget::SigProcessMetrics);
 
     // 注册事件监听
     ListenerManger::Instance()->registerMessage(MESSAGE::CAMERA_CONNECT
@@ -35,14 +40,17 @@ ViewWidget::ViewWidget(ControlWidget* controlWidget, QWidget* parent)
 
 ViewWidget::~ViewWidget()
 {
-    // 复刻修正：先停流并等取图线程退出，再拆界面（AcquireImageProcess 析构也有兜底，双保险）
     stopAcquireThread();
     delete ui;
 }
 
-// 复刻修正：原先只有「停流按钮」这一条路径会等取图线程退出，而重新枚举、断连、关窗口时
-// 相机直接被停流/销毁，取图线程还在 Take 里用着相机的图像队列——线程与相机的生命周期没有对齐。
-// 现在凡是相机要停的地方都先走这里：线程退干净了，再动相机
+void ViewWidget::showPreviewImage(const QImage& image)
+{
+    if (!image.isNull()) {
+        m_pViewBox->SetImage(image);
+    }
+}
+
 uint32_t ViewWidget::stopAcquireThread()
 {
     // 断开图像信号：线程退出前队列里可能还有没取完的帧，不能再刷到窗口上（下次拉流时重新连接）
@@ -58,10 +66,16 @@ void ViewWidget::RespondMessage(int message)
 {
     if ((message & MESSAGE::CAMERA_DISCONNECT) == MESSAGE::CAMERA_DISCONNECT) {
         stopAcquireThread(); // 相机已断开，取图线程必须随之退出
+        if (m_pImagePipeline) {
+            m_pImagePipeline->clearRawFrame();
+        }
         m_pViewBox->Clear();
         setStarGrabbingState(false);
     }
     if ((message & MESSAGE::CAMERA_ENUMRTION) == MESSAGE::CAMERA_ENUMRTION) {
+        if (m_pImagePipeline) {
+            m_pImagePipeline->clearRawFrame();
+        }
         m_pViewBox->Clear();
         setStarGrabbingState(false);
     }
@@ -84,20 +98,15 @@ void ViewWidget::on_Grabbing_Button_toggled(bool checked)
     CameraContext::Instance()->isGrabbing(serial, state);
     if (state == false) // 未拉流，开启拉流
     {
-        connect(m_pImageProcess, &AcquireImageProcess::sigUpdateImage, m_pViewBox, &GraphicsView::SetImage);
+        connect(m_pImageProcess, &AcquireImageProcess::sigUpdateImage, m_pViewBox, &GraphicsView::SetImage, Qt::UniqueConnection);
         CHECK_RETURN(CameraContext::Instance()->startGrabbing(serial));
 
         // 开启取图线程
         m_pImageProcess->setSerial(serial);
         m_pImageProcess->start();
 
-        // m_pViewBox->SetImage(QImage(":/zhouxuan.jpg"));
         ListenerManger::Instance()->notify(MESSAGE::CAMERA_STARTGRAB);
     } else {
-        // 复刻修正（DEV_SPEC 附录 #1）：先置停止标志，再停流（停流会 Stop 队列唤醒
-        // 阻塞在 Take 的取图线程），最后 wait 等线程真正退出——
-        // 源工程的 quit() 对没有事件循环的 run() 完全无效，wait() 也被注释掉了
-        // 停流失败也要先把线程停掉、界面状态复位，再报错：否则线程变「僵尸」，下次拉流起不来
         auto ret = stopAcquireThread();
 
         ListenerManger::Instance()->notify(MESSAGE::CAMERA_STOPTGRAB);

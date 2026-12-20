@@ -23,16 +23,22 @@ class ViewWidget;
 class GraphicsView;
 class ControlWidget;
 class AcquireImageProcess;
+class ImagePipeline;
 class ViewWidget : public QWidget, Listener {
     Q_OBJECT
 
 public:
-    explicit ViewWidget(ControlWidget* controlWidget, QWidget* parent = nullptr);
+    explicit ViewWidget(ControlWidget* controlWidget, ImagePipeline* imagePipeline = nullptr, QWidget* parent = nullptr);
     ~ViewWidget();
     void RespondMessage(int message) override;
 
+public slots:
+    // 显示离线/标定角点预览图像
+    void showPreviewImage(const QImage& image);
+
 signals:
     void SigUpdateErrorInfo(QString info);
+    void SigProcessMetrics(double processMs, bool distortionApplied, bool adjustApplied);
 
 private slots:
     void on_Grabbing_Button_toggled(bool checked);
@@ -49,6 +55,8 @@ private:
 
     // 和ControlWidget建立绑定关系
     ControlWidget* m_pControlWidget;
+    // 图像处理管线（非拥有指针，由 MainWindow 管理）
+    ImagePipeline* m_pImagePipeline;
     // 采图线程
     AcquireImageProcess* m_pImageProcess;
 };
